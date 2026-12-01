@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-src blob:; base-uri 'none'; form-action 'none'">
+<title>Читалка</title>
+<style>
+:root{color-scheme:light dark}*{box-sizing:border-box}body{margin:0;background:#f5f1e9;color:#302d29;font:18px/1.6 system-ui,sans-serif}main{max-width:34rem;margin:15vh auto;padding:24px}h1{font-size:28px;font-weight:500}iframe{position:fixed;inset:0;display:block;border:0;width:100%;height:100vh;height:100dvh;background:#f5f1e9}[hidden]{display:none!important}@media(prefers-color-scheme:dark){body{background:#1c1e21;color:#e5e0d6}}
+</style>
+</head>
+<body>
+<main id="message" aria-live="polite"><h1>Читалка</h1><p id="status">Для чтения откройте полную ссылку.</p></main>
+<script>
+'use strict';
+(async()=>{
+  const status=document.getElementById('status');
+  const encoded=new URLSearchParams(location.hash.slice(1)).get('k');
+  if(!encoded)return;
+  let key;
+  try{
+    if(!/^[A-Za-z0-9_-]{43}$/.test(encoded))throw new Error();
+    const raw=Uint8Array.from(atob(encoded.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0));
+    key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['decrypt']);
+    status.textContent='Открываем…';
+    const response=await fetch('payload.bin',{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!response.ok)throw new Error();
+    const packed=new Uint8Array(await response.arrayBuffer());
+    if(packed.length<29)throw new Error();
+    const plaintext=await crypto.subtle.decrypt({name:'AES-GCM',iv:packed.slice(0,12),tagLength:128},key,packed.slice(12));
+    const blob=URL.createObjectURL(new Blob([plaintext],{type:'text/html;charset=utf-8'}));
+    const frame=document.createElement('iframe');
+    frame.id='reader';frame.title='Текст для чтения';frame.referrerPolicy='no-referrer';
+    frame.src=blob;
+    frame.onload=()=>{document.getElementById('message').hidden=true};
+    document.body.appendChild(frame);
+    window.addEventListener('pagehide',()=>URL.revokeObjectURL(blob),{once:true});
+  }catch(error){status.textContent='Не удалось открыть книгу. Проверьте полную ссылку.'}
+})();
+</script>
+</body>
+</html>
